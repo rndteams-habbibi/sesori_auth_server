@@ -45,6 +45,7 @@ import { RealtimeTranscriptionService } from "./services/realtime-transcription-
 import { AppClientPresenceService } from "./services/app-client-presence-service.js";
 import { ProductAnalyticsPreferenceService } from "./services/product-analytics-preference-service.js";
 import { SettingsService } from "./services/settings-service.js";
+import { DeviceCanvasTurnService } from "./services/device-canvas-turn-service.js";
 import { createShutdownHandler } from "./shutdown.js";
 
 async function main() {
@@ -110,6 +111,7 @@ async function main() {
   const notificationService = new NotificationService(deviceTokenRepo, messaging, settingsService);
   const bridgeStateTracker = new BridgeStateTracker(notificationService);
   const bridgeService = new BridgeService({ bridgeRepo, bridgeStateTracker });
+  const deviceCanvasTurnService = buildDeviceCanvasTurnService(config);
   const activationService = new ActivationService({
     activationStateRepo,
     bridgeRepo,
@@ -264,6 +266,7 @@ async function main() {
     pendingAuthStore,
     productAnalyticsPreferenceService,
     realtime,
+    deviceCanvasTurnService,
   });
 
   const address = await app.listen({ port: config.PORT, host: "0.0.0.0" });
@@ -293,4 +296,21 @@ function requireSonioxApiKey(apiKey: string | undefined): string {
     throw new Error("RealtimeSonioxKeyMissing");
   }
   return apiKey;
+}
+
+function buildDeviceCanvasTurnService(config: ReturnType<typeof loadConfig>): DeviceCanvasTurnService | undefined {
+  if (!config.DEVICE_CANVAS_TURN_ENABLED) {
+    return undefined;
+  }
+
+  const urls = config.DEVICE_CANVAS_TURN_URLS;
+  const sharedSecret = config.DEVICE_CANVAS_TURN_SHARED_SECRET;
+  if (!urls || !sharedSecret) {
+    throw new Error("DeviceCanvasTurnConfigurationMissing");
+  }
+  return new DeviceCanvasTurnService({
+    urls,
+    sharedSecret,
+    credentialTtlSeconds: config.DEVICE_CANVAS_TURN_CREDENTIAL_TTL_SECONDS,
+  });
 }

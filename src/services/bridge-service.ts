@@ -87,6 +87,10 @@ export class BridgeService {
     return bridges.map(toSummary);
   }
 
+  async isRegisteredForUser(userId: string, bridgeId: string): Promise<boolean> {
+    return (await this.#bridgeRepo.findByIdForUser(bridgeId, userId)) !== null;
+  }
+
   async revokeForUser(userId: string, bridgeId: string): Promise<boolean> {
     const revoked = await this.#bridgeRepo.revoke(bridgeId, userId, new Date());
     if (revoked) {

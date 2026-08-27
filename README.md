@@ -146,6 +146,31 @@ Up to **50 non-revoked bridges per user**; registration beyond the cap returns 4
 | `GET`    | `/auth/bridges`            | Bearer | List the user's non-revoked bridges                                                                                                       |
 | `DELETE` | `/auth/bridges/:bridgeId`  | Bearer | Soft-revoke a bridge (404 if unknown, another user's, or already revoked)                                                                 |
 
+### Device Canvas TURN credentials
+
+`POST /device-canvas/turn-credentials` is registered only when production TURN
+is explicitly enabled. It requires a normal bearer token and an active bridge
+owned by that account, applies a process-local 12-per-minute verified-user
+issuance limit, and returns a
+five-minute-or-shorter coturn REST credential with `Cache-Control: no-store`.
+The request contains only `bridgeId`, an opaque stream `operationId`, and the
+Bridge-capped `leaseExpiresAt`; session, device, media, and input data never
+cross this service boundary.
+
+Configure the issuer with:
+
+| Variable | Description |
+| --- | --- |
+| `DEVICE_CANVAS_TURN_ENABLED` | Explicit `true`/`1` rollout gate; defaults off. |
+| `DEVICE_CANVAS_TURN_URLS` | Comma-separated unique canonical DNS URLs, for example `turn:turn.example.com:3478?transport=udp,turns:turn.example.com:5349?transport=tcp`. |
+| `DEVICE_CANVAS_TURN_SHARED_SECRET` | 43-256 character base64url token shared only with coturn. |
+| `DEVICE_CANVAS_TURN_CREDENTIAL_TTL_SECONDS` | Whole seconds from 60 through 300; defaults to 300. |
+
+URLs and the shared secret must be configured together. Enabling with an
+incomplete or malformed configuration fails startup. The static secret is never
+returned; only its short-lived HMAC-SHA1 credential is exposed to authenticated
+clients for use by WebRTC.
+
 ### Settings
 
 Per-device application settings (currently notification toggles), keyed by a client-generated `deviceId` (UUIDv4) and always scoped to the authenticated user — a leaked `deviceId` cannot cross accounts. Settings are stored sparse and **resolved against server-side defaults on read**, so a device with no record (or one predating a newly added toggle) reads back a complete, all-enabled set with no migration.
@@ -391,6 +416,10 @@ Managed via SOPS-encrypted files in `env/app/`. See `.sops.yaml` for key configu
 | `PENDING_AUTH_MAX_SESSIONS`    | Max concurrent pending OAuth sessions in-memory. Default `10000` (~10 MB).                                                                                                                  |
 | `PENDING_AUTH_POLL_TIMEOUT_MS` | Max long-poll duration on `/auth/session/status`. Default `30000`.                                                                                                                          |
 | `RELAY_WEBHOOK_SECRET`         | Shared secret authenticating the relay on `/internal/*` endpoints.                                                                                                                          |
+| `DEVICE_CANVAS_TURN_ENABLED`   | Exact `true`/`1` gate for the authenticated credential route. Defaults off; enabling without complete TURN configuration fails startup. |
+| `DEVICE_CANVAS_TURN_URLS`      | Comma-separated unique canonical production DNS TURN URLs with explicit ports/transports. Must be paired with the shared secret. |
+| `DEVICE_CANVAS_TURN_SHARED_SECRET` | 43-256 character base64url coturn REST static secret. Keep only in encrypted server/coturn configuration. |
+| `DEVICE_CANVAS_TURN_CREDENTIAL_TTL_SECONDS` | Short-lived credential TTL, default `300`, range 60-300 seconds; lease expiry may shorten it further. |
 | `ASYNC_TRANSCRIPTION_PROVIDER` | Async transcription provider: `openai` (default) or `soniox`. Selected once at startup; a failed request is never retried against the other provider. |
 | `SONIOX_API_KEY`               | Soniox API key. Required when `ASYNC_TRANSCRIPTION_PROVIDER=soniox` **or** when `REALTIME_TRANSCRIPTION_ENABLED` is true — realtime always runs on Soniox, so enabling it on the default OpenAI async provider still requires this key or startup fails. Keep it in the encrypted env only. |
 | `SONIOX_REGION`                | Soniox project region: `us` or `eu`. Must match the API key's project region. Default `us`. |

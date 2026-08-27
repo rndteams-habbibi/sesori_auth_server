@@ -14,6 +14,7 @@ import {
   SONIOX_REST_URL_BY_REGION,
   SonioxRegion,
 } from "../src/types/transcription.js";
+import { isCanonicalProductionTurnUrl } from "../src/types/device-canvas-turn.js";
 
 const serviceAccount = {
   type: "service_account",
@@ -51,6 +52,92 @@ function validEnv(overrides: Record<string, string> = {}): Record<string, string
     ...overrides,
   };
 }
+
+describe("Device Canvas TURN configuration", () => {
+  const secret = "0123456789abcdef0123456789abcdef0123456789a";
+  const urls = "turn:turn.example.com:3478?transport=udp,turns:turn.example.com:5349?transport=tcp";
+
+  it("defaults off and enables only with complete canonical configuration", () => {
+    const disabled = configSchema.safeParse(validEnv());
+    assert.equal(disabled.success, true);
+    assert.equal(disabled.data?.DEVICE_CANVAS_TURN_ENABLED, false);
+
+    const configuredButDisabled = configSchema.safeParse(
+      validEnv({
+        DEVICE_CANVAS_TURN_ENABLED: "false",
+        DEVICE_CANVAS_TURN_URLS: urls,
+        DEVICE_CANVAS_TURN_SHARED_SECRET: secret,
+      }),
+    );
+    assert.equal(configuredButDisabled.success, true);
+    assert.equal(configuredButDisabled.data?.DEVICE_CANVAS_TURN_ENABLED, false);
+
+    const enabled = configSchema.safeParse(
+      validEnv({
+        DEVICE_CANVAS_TURN_ENABLED: "true",
+        DEVICE_CANVAS_TURN_URLS: urls,
+        DEVICE_CANVAS_TURN_SHARED_SECRET: secret,
+      }),
+    );
+    assert.equal(enabled.success, true);
+    assert.deepEqual(enabled.data?.DEVICE_CANVAS_TURN_URLS, [
+      "turn:turn.example.com:3478?transport=udp",
+      "turns:turn.example.com:5349?transport=tcp",
+    ]);
+    assert.equal(enabled.data?.DEVICE_CANVAS_TURN_CREDENTIAL_TTL_SECONDS, 300);
+  });
+
+  it("rejects incomplete, malformed, duplicate, and overlong-lived configuration", () => {
+    const invalidEnvironments = [
+      { DEVICE_CANVAS_TURN_ENABLED: "true" },
+      { DEVICE_CANVAS_TURN_URLS: urls },
+      { DEVICE_CANVAS_TURN_SHARED_SECRET: secret },
+      {
+        DEVICE_CANVAS_TURN_URLS: "turn:turn.example.com:3478?transport=udp",
+        DEVICE_CANVAS_TURN_SHARED_SECRET: "short",
+      },
+      {
+        DEVICE_CANVAS_TURN_URLS: "turn:turn.example.com:3478?transport=udp,turn:turn.example.com:3478?transport=udp",
+        DEVICE_CANVAS_TURN_SHARED_SECRET: secret,
+      },
+      {
+        DEVICE_CANVAS_TURN_URLS: "turns:turn.example.com:5349?transport=udp",
+        DEVICE_CANVAS_TURN_SHARED_SECRET: secret,
+      },
+      {
+        DEVICE_CANVAS_TURN_URLS: urls,
+        DEVICE_CANVAS_TURN_SHARED_SECRET: secret,
+        DEVICE_CANVAS_TURN_CREDENTIAL_TTL_SECONDS: "301",
+      },
+    ];
+
+    for (const environment of invalidEnvironments) {
+      assert.equal(configSchema.safeParse(validEnv(environment)).success, false, JSON.stringify(environment));
+    }
+  });
+
+  it("accepts only explicit canonical production DNS TURN URLs", () => {
+    assert.equal(isCanonicalProductionTurnUrl("turn:turn.example.com:3478?transport=udp"), true);
+    assert.equal(isCanonicalProductionTurnUrl("turns:turn.example.com:5349?transport=tcp"), true);
+    for (const value of [
+      "TURN:turn.example.com:3478?transport=udp",
+      "turn:192.0.2.10:3478?transport=udp",
+      "turn:0x7f.0.0.1:3478?transport=udp",
+      "turn:127.0x0.0.1:3478?transport=udp",
+      "turn:127.0.0.0x1:3478?transport=udp",
+      "turn:0x.0.0.1:3478?transport=udp",
+      "turn:0x.1:3478?transport=udp",
+      "turn:0x.0x.0x.0x1:3478?transport=udp",
+      "turn:0177.0.0.1:3478?transport=udp",
+      "turn:turn.example.com:03478?transport=udp",
+      "turns:turn.example.com:5349?transport=udp",
+      "turn:turn.example.com:3478",
+      "turn:turn.example.com:65536?transport=tcp",
+    ]) {
+      assert.equal(isCanonicalProductionTurnUrl(value), false, value);
+    }
+  });
+});
 
 describe("loadGlossaryMigrationConfig", () => {
   it("returns only the validated MongoDB URI", () => {

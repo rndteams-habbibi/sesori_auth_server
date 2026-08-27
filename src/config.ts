@@ -2,6 +2,10 @@ import { z } from "zod";
 import { AsyncTranscriptionProvider, SonioxRegion } from "./types/transcription.js";
 import { clientIpSourceSchema, ClientIpSource, trustedIngressCidrsSchema } from "./types/client-ip.js";
 import { productAnalyticsPseudonymizationKeySchema } from "./types/product-analytics.js";
+import {
+  deviceCanvasTurnSharedSecretSchema,
+  deviceCanvasTurnUrlsEnvironmentSchema,
+} from "./types/device-canvas-turn.js";
 
 const appleConfigSchema = z.object({
   APPLE_CLIENT_ID: z.string().min(1, "APPLE_CLIENT_ID is required"),
@@ -50,6 +54,13 @@ const baseConfigSchema = z.object({
     .pipe(z.array(z.string().min(1)).min(1)),
   RELAY_URL: z.string().min(1, "RELAY_URL is required"),
   RELAY_WEBHOOK_SECRET: z.string().optional(),
+  DEVICE_CANVAS_TURN_ENABLED: z
+    .union([z.literal("true"), z.literal("false"), z.literal("1"), z.literal("0")])
+    .optional()
+    .transform((v) => v === "true" || v === "1"),
+  DEVICE_CANVAS_TURN_URLS: deviceCanvasTurnUrlsEnvironmentSchema.optional(),
+  DEVICE_CANVAS_TURN_SHARED_SECRET: deviceCanvasTurnSharedSecretSchema.optional(),
+  DEVICE_CANVAS_TURN_CREDENTIAL_TTL_SECONDS: z.coerce.number().int().min(60).max(300).default(300),
   CLIENT_IP_SOURCE: clientIpSourceSchema.default(ClientIpSource.Socket),
   CLOUDFLARE_INGRESS_CIDRS: trustedIngressCidrsSchema,
   PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY: productAnalyticsPseudonymizationKeySchema,
@@ -168,6 +179,23 @@ const validatedConfigSchema = baseConfigSchema.superRefine((config, ctx) => {
       code: "custom",
       path: ["REALTIME_MAX_CONCURRENT_SESSIONS_PER_USER"],
       message: "REALTIME_MAX_CONCURRENT_SESSIONS_PER_USER cannot exceed REALTIME_MAX_CONCURRENT_SESSIONS",
+    });
+  }
+
+  const hasTurnUrls = config.DEVICE_CANVAS_TURN_URLS !== undefined;
+  const hasTurnSecret = config.DEVICE_CANVAS_TURN_SHARED_SECRET !== undefined;
+  if (hasTurnUrls !== hasTurnSecret) {
+    ctx.addIssue({
+      code: "custom",
+      path: [hasTurnUrls ? "DEVICE_CANVAS_TURN_SHARED_SECRET" : "DEVICE_CANVAS_TURN_URLS"],
+      message: "Device Canvas TURN URLs and shared secret must be configured together",
+    });
+  }
+  if (config.DEVICE_CANVAS_TURN_ENABLED && (!hasTurnUrls || !hasTurnSecret)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["DEVICE_CANVAS_TURN_ENABLED"],
+      message: "Device Canvas TURN cannot be enabled without URLs and a shared secret",
     });
   }
 });

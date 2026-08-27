@@ -45,6 +45,7 @@ import { ProductAnalyticsPreferenceService } from "../../src/services/product-an
 import { SettingsService } from "../../src/services/settings-service.js";
 import { loadConfig, type Config } from "../../src/config.js";
 import { ProductAnalyticsPreference } from "../../src/types/product-analytics.js";
+import { DeviceCanvasTurnService } from "../../src/services/device-canvas-turn-service.js";
 
 export type TestUser = {
   userId: string;
@@ -90,6 +91,7 @@ export type TestAppOverrides = {
   voiceService?: VoiceService;
   realtimeService?: RealtimeRouteService;
   asyncTranscriptionClient?: AsyncTranscriptionClient;
+  deviceCanvasTurnService?: DeviceCanvasTurnService;
   configOverrides?: Partial<Config>;
 };
 
@@ -268,6 +270,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
             },
           }
         : undefined,
+    deviceCanvasTurnService: overrides?.deviceCanvasTurnService,
   });
   await app.ready();
 

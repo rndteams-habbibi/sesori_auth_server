@@ -27,6 +27,7 @@ import type { PendingAuthStore } from "./services/pending-auth-store.js";
 import type { AppClientPresenceService } from "./services/app-client-presence-service.js";
 import type { ProductAnalyticsPreferenceService } from "./services/product-analytics-preference-service.js";
 import type { SettingsService } from "./services/settings-service.js";
+import type { DeviceCanvasTurnService } from "./services/device-canvas-turn-service.js";
 import { installRoutes } from "./routes/install.js";
 import { legalRoutes } from "./routes/legal.js";
 import { tokenRoutes } from "./routes/token.js";
@@ -45,6 +46,7 @@ import { productAnalyticsRoutes } from "./routes/product-analytics.js";
 import { settingsRoutes } from "./routes/settings/settings.js";
 import { voiceRealtimeRoutes, type VoiceRealtimeRouteOptions } from "./routes/voice-realtime.js";
 import { MAX_TRANSPORT_PAYLOAD_BYTES } from "./routes/voice-realtime-support.js";
+import { deviceCanvasTurnRoutes } from "./routes/device-canvas-turn.js";
 
 export type AppServices = {
   config: Config;
@@ -69,6 +71,7 @@ export type AppServices = {
   pendingAuthStore: PendingAuthStore;
   productAnalyticsPreferenceService: ProductAnalyticsPreferenceService;
   realtime?: Omit<VoiceRealtimeRouteOptions, "preAuthRateLimit" | "requireAuth">;
+  deviceCanvasTurnService?: DeviceCanvasTurnService;
 };
 
 export async function buildApp(services: AppServices): Promise<FastifyInstance> {
@@ -262,6 +265,15 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
     activationService: services.activationService,
     requireAuth,
   });
+  if (services.deviceCanvasTurnService) {
+    await app.register(deviceCanvasTurnRoutes, {
+      bridgeService: services.bridgeService,
+      turnService: services.deviceCanvasTurnService,
+      tokenService: services.tokenService,
+      resolveClientIp,
+      requireAuth,
+    });
+  }
   await app.register(settingsRoutes, {
     settingsService: services.settingsService,
     tokenService: services.tokenService,
